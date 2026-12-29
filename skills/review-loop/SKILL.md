@@ -5,23 +5,32 @@ description: Use when the user says review loop, or when another skill asks for 
 
 # Review Loop
 
-Have another model family review a change before shipping. Keep fixes small and push back on scope creep or contrived edge cases. If review fixes start to grow the diff meaningfully, stop and check with the user.
+Have another model family review a change before shipping.
+Keep fixes small and push back on scope creep or contrived edge cases.
+If review fixes start to grow the diff meaningfully, stop and check with the user.
 
 ## Reviewers
 
 Review with the opposite model family from the one implementing:
 
-- **Coded with Antigravity / Gemini:**
-  - **Rounds:** `gpt-6.2-sol` (medium), up to **5** rounds.
-  - **Final review:** `gpt-6.3-astra` (medium; `high` only for high-risk changes like auth, money, data, or prod infra), **1** round max.
-- **Coded with Codex / OpenAI:**
-  - **Rounds:** `gemini-helium` (high), up to **5** rounds.
-  - **Final review:** `gemini-4-neon` (high), **1** round max.
+**Default** (up to 3 rounds, `medium`):
+- Coded with Gemini -> `gpt-6.2-sol`
+- Coded with OpenAI -> `gemini-helium`
 
-For small or low-risk changes (docs, copy, minor UI), cap at 2 rounds and skip the final review unless asked.
+**High-risk** (up to 5 rounds, `high`):
+- Coded with Gemini -> `gpt-6.3-astra`
+- Coded with OpenAI -> `gemini-4-neon`
 
-Spawn a read-only review subagent using your harness's delegation tool — e.g. `delegate_task` with `role: "review"`. Include the round counter in the task title (`Review [Sol 2/5]`, `Review [Astra 1/1]`).
+High-risk changes include: auth, security, money, data, concurrency, or prod infra.
+
+Stop rounds early if a round has only `nit` findings, or if your edits are only docs, comments, formatting, or deleting redundant tests.
+
+Spawn one read-only review subagent at a time using your harness's delegation tool — e.g. `delegate_task` with `role: "review"`.
+Include the round counter in the task title (`Review [Sol 1/3]`, `Review [Astra 1/5]`).
+
+Check `git status --short` to keep unrelated changes out of scope.
 Run the repo's checks before each round.
+Do not push during the loop.
 
 ## Brief
 
@@ -30,33 +39,54 @@ Compute `Base` with `git merge-base <base> HEAD` (merge the base branch in first
 ```
 Review only. Do not edit, commit, push or start subagents.
 Repo: <abs path>
-Base: <sha> (git diff <sha>, plus untracked files)
+Base: <sha> (diff with `git diff <base> [-- <paths>]`, plus untracked files in `git status --short`)
 Intent: <1-2 sentences>
 Out of scope: <scope>
-Checks: <results>
+Checks: <results; note missing or pre-failing>
 
-Find real bugs, broken callers and mismatches with the intent. Skip style unless it hides a bug. Favour the smallest fix.
-Reply: VERDICT: APPROVE or CHANGES, then one line per finding:
+Read surrounding code. Find real bugs, broken callers, or mismatches with intent.
+Skip style unless it hides a bug. Favor the smallest change.
+Flag unneeded code, guards, or low-value tests (say whether to delete, trim, or fold).
+Do not ask for tests on rare edge cases, UI polish, or nits.
+Only ask for a test if you name the realistic regression and why existing checks miss it.
+
+Severity: blocker (intent is broken), should (real bug callers will hit), nit (everything else).
+Reply format:
+VERDICT: APPROVE or CHANGES
 S1 [blocker|should|nit] <file>:<line> <issue>. Fix: <suggestion>
 ```
 
-For later rounds, send the same brief plus what you fixed or disputed, and ask the reviewer to mark each earlier finding as resolved or still open.
+For **follow-up rounds (2+)**, run another round only if a `blocker` or `should` is still open or behavior code changed.
+Send the original brief, what you fixed or disputed (with evidence), and the diff since the last round (`git diff <prev_round_sha>..HEAD`).
+Ask the reviewer to check **only open findings and changed code**, and mark each old ID `resolved` or `still open: <reason>`.
 
 ## Findings
 
-Check each finding and its severity yourself.
+Verify each finding and its severity yourself.
+Rare edge cases, other paths, or bare "add a test" asks are nits no matter how they are labeled.
 
-- **Agree:** make the smallest fix.
+- **Agree:** make the smallest fix (prefer deleting or narrowing code over
+  adding helpers, caches, or options), sweel sibling callsites for the same
+  bug class in one pass, and prove it works. Keep a permanent test only if it
+  clears the repo's testing bar.
 - **Disagree:** reply with evidence: a `file:line`, a test, or command output.
-- **Nit or out of scope:** decline it in one line.
+- **Nit, out of scope, or rabbit hole:** decline it in one line (don't chase 4-5
+  step synthetic repro chains or diff-growing plumbing).
+
+Re-run checks and `git diff --shortstat <base>`.
+If review changes start to grow the diff meaningfully, stop immediately and check with the user before doing more.
 
 ## Finish
 
-Never exceed the round caps.
+Never exceed the round cap.
 
-- **Rounds cap:** Only run the final review after the rounds reviewer returns `APPROVE`. If round 5 still returns `CHANGES`, stop and report — do not run the final review.
-- **Final review cap:** Run the final reviewer **at most once**. Never spawn a follow-up, re-check, verification, or sign-off call on it unless the user explicitly asks.
-- **If the final review returns `CHANGES`:** Apply small, clear fixes you agree with and re-run checks (leave big or risky findings unedited for the user), then **stop and report**. Do not re-review to confirm those fixes.
-- **Approval:** A change is approved only when the final review returns `APPROVE` (or the rounds reviewer returns `APPROVE` when the final review is skipped). Running out of rounds — or fixing findings after the final review — is not approval.
+- **Approved:** The reviewer returned `APPROVE` (or the loop stopped early on nits/non-behavior edits), with no unreviewed behavior changes afterward.
+- **Stuck or out of rounds:** Summarize both sides in 2-3 lines each and let
+  the user decide. Hitting the round limit is not approval.
 
 Report the rounds run, approval status, what you fixed (noting any unreviewed post-final fixes), and any open or declined findings with both sides in two or three lines each.
+
+Do not suggest extra review rounds if only low-risk edge cases remain.
+
+End the report with:
+`Reviewed with review-loop: <N> rounds with <model display name>. Verdict: <approved|not approved>.`
