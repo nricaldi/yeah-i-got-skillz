@@ -66,7 +66,7 @@ Verify each finding and its severity yourself.
 Rare edge cases, other paths, or bare "add a test" asks are nits no matter how they are labeled.
 
 - **Agree:** make the smallest fix (prefer deleting or narrowing code over
-  adding helpers, caches, or options), sweel sibling callsites for the same
+  adding helpers, caches, or options), sweep sibling callsites for the same
   bug class in one pass, and prove it works. Keep a permanent test only if it
   clears the repo's testing bar.
 - **Disagree:** reply with evidence: a `file:line`, a test, or command output.
