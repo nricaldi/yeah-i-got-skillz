@@ -14,6 +14,7 @@ The title becomes the squash subject so it follows the commit-message skill: `<T
 Prefer concise, human-readable title that explains why the change matters.
 
 > ❌ Fix: Validate url param in compliance image views
+>
 > ✅ Fix: Stop install image uploads from fetching arbitrary URLs
 
 ## Opening
